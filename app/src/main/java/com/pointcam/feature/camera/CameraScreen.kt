@@ -79,9 +79,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -879,36 +882,81 @@ private fun LiveOverlayPreviewBox(
                 .align(alignment)
                 .widthIn(max = maxCardWidth)
         ) {
-            Row(
-                modifier = Modifier.padding((config.paddingDp * s).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((10f * s).dp)
+            Column(
+                modifier = Modifier.padding((config.paddingDp * s).dp)
             ) {
-                if (showMiniMap && uiState.miniMapBitmap != null) {
-                    Image(
-                        bitmap = uiState.miniMapBitmap.asImageBitmap(),
-                        contentDescription = "Location Mini Map",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size((76f * s).dp)
-                            .clip(RoundedCornerShape((10f * s).dp))
-                    )
-                }
-                Column(
-                    verticalArrangement = Arrangement.spacedBy((2f * s).dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((10f * s).dp)
                 ) {
-                    lines.forEach { line ->
-                        val lineFontSp = when {
-                            line.isProminent -> config.fontSizeSp * 0.88f * s * 1.15f
-                            else -> config.fontSizeSp * 0.88f * s
+                    if (showMiniMap && uiState.miniMapBitmap != null) {
+                        Image(
+                            bitmap = uiState.miniMapBitmap.asImageBitmap(),
+                            contentDescription = "Location Mini Map",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size((76f * s).dp)
+                                .clip(RoundedCornerShape((10f * s).dp))
+                        )
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy((2f * s).dp)
+                    ) {
+                        lines.forEach { line ->
+                            val lineFontSp = when {
+                                line.isProminent -> config.fontSizeSp * 0.88f * s * 1.15f
+                                else -> config.fontSizeSp * 0.88f * s
+                            }
+                            Text(
+                                text = "${line.icon}${line.text}",
+                                color = textColor,
+                                fontSize = lineFontSp.sp,
+                                fontFamily = fontFamily,
+                                fontWeight = if (line.isHeader || line.isProminent) FontWeight.Bold else FontWeight.Normal,
+                                lineHeight = (lineFontSp * config.lineSpacingMultiplier).sp
+                            )
                         }
+                    }
+                }
+
+                if (uiState.settings.showCreditFooter) {
+                    val footerFontSp = (config.fontSizeSp * 0.78f * s).coerceIn(8.5f, 13f)
+                    Spacer(Modifier.height((5f * s).dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.8.dp)
+                            .background(Color(0x30FFFFFF))
+                    )
+                    Spacer(Modifier.height((4f * s).dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "${line.icon}${line.text}",
-                            color = textColor,
-                            fontSize = lineFontSp.sp,
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(color = Color(0xE6FFFFFF), fontWeight = FontWeight.Normal)) {
+                                    append("Captured with ")
+                                }
+                                withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
+                                    append("PointCam")
+                                }
+                            },
+                            fontSize = footerFontSp.sp,
                             fontFamily = fontFamily,
-                            fontWeight = if (line.isHeader || line.isProminent) FontWeight.Bold else FontWeight.Normal,
-                            lineHeight = (lineFontSp * config.lineSpacingMultiplier).sp
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width((8f * s).dp))
+                        Text(
+                            text = "Developed by Sarmad",
+                            color = Color(0xE6FFFFFF),
+                            fontSize = footerFontSp.sp,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

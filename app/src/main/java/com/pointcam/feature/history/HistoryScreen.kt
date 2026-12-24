@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -115,10 +116,20 @@ fun HistoryScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showMapView = !showMapView }) {
+                    FilledTonalButton(
+                        onClick = { showMapView = !showMapView },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
                         Icon(
                             imageVector = if (showMapView) Icons.Rounded.GridView else Icons.Rounded.Map,
-                            contentDescription = if (showMapView) "Grid View" else "Map View"
+                            contentDescription = if (showMapView) "Grid View" else "Map View",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = if (showMapView) "Grid" else "Map",
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }

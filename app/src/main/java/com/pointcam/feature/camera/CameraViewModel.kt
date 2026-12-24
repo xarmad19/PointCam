@@ -254,7 +254,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val state = uiState.value
         if (!state.settings.showLiveOverlayPreview) return
         val secBucket = System.currentTimeMillis() / 1000L
-        val key = "$w:$h:$secBucket:${state.location.latitude}:${state.location.longitude}:${state.weather.temperatureCelsius}:${state.settings.activeNote}:${state.activeConfig.hashCode()}:${state.miniMapBitmap != null}"
+        val key = "$w:$h:$secBucket:${state.location.latitude}:${state.location.longitude}:${state.weather.temperatureCelsius}:${state.settings.activeNote}:${state.settings.showCreditFooter}:${state.activeConfig.hashCode()}:${state.miniMapBitmap != null}"
         var bmp = cachedVideoOverlayBitmap
         if (bmp == null || key != lastVideoOverlayKey || bmp.width != w || bmp.height != h) {
             val activeNote = state.settings.activeNote.ifBlank { state.settings.defaultNote }.ifBlank { null }
@@ -266,7 +266,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 note = activeNote,
                 coordinateFormat = state.settings.coordinateFormat,
                 temperatureUnit = state.settings.temperatureUnit,
-                use24HourTime = state.settings.use24HourTime
+                use24HourTime = state.settings.use24HourTime,
+                showCreditFooter = state.settings.showCreditFooter
             )
             bmp = overlayRenderer.renderOverlayCardBitmap(w, h, state.activeConfig, meta, state.miniMapBitmap)
             cachedVideoOverlayBitmap = bmp
@@ -538,7 +539,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     note = activeNote,
                     coordinateFormat = settings.coordinateFormat,
                     temperatureUnit = settings.temperatureUnit,
-                    use24HourTime = settings.use24HourTime
+                    use24HourTime = settings.use24HourTime,
+                    showCreditFooter = settings.showCreditFooter
                 )
 
                 val saved = photoStorage.processAndSavePhoto(

@@ -57,6 +57,7 @@ data class UserSettings(
     val activeTemplateId: Long = 1L,
     val showLiveOverlayPreview: Boolean = true,
     val use24HourTime: Boolean = true,
+    val showCreditFooter: Boolean = true,
 
     // Location
     val showGpsAccuracy: Boolean = true,
@@ -107,6 +108,7 @@ class SettingsDataStore(private val context: Context) {
         val ACTIVE_TEMPLATE_ID = longPreferencesKey("active_template_id")
         val LIVE_OVERLAY_PREVIEW = booleanPreferencesKey("live_overlay_preview")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour")
+        val SHOW_CREDIT_FOOTER = booleanPreferencesKey("show_credit_footer")
 
         val SHOW_GPS_ACCURACY = booleanPreferencesKey("show_gps_accuracy")
         val COORDINATE_FORMAT = stringPreferencesKey("coordinate_format")
@@ -148,6 +150,7 @@ class SettingsDataStore(private val context: Context) {
             activeTemplateId = prefs[Keys.ACTIVE_TEMPLATE_ID] ?: 1L,
             showLiveOverlayPreview = prefs[Keys.LIVE_OVERLAY_PREVIEW] ?: true,
             use24HourTime = prefs[Keys.USE_24_HOUR] ?: true,
+            showCreditFooter = prefs[Keys.SHOW_CREDIT_FOOTER] ?: true,
 
             showGpsAccuracy = prefs[Keys.SHOW_GPS_ACCURACY] ?: true,
             coordinateFormat = enumOrDefault(prefs[Keys.COORDINATE_FORMAT], CoordinateFormat.DECIMAL),
@@ -188,6 +191,7 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateActiveTemplateId(id: Long) = edit { it[Keys.ACTIVE_TEMPLATE_ID] = id }
     suspend fun updateLiveOverlayPreview(enabled: Boolean) = edit { it[Keys.LIVE_OVERLAY_PREVIEW] = enabled }
     suspend fun updateUse24HourTime(use24: Boolean) = edit { it[Keys.USE_24_HOUR] = use24 }
+    suspend fun updateShowCreditFooter(enabled: Boolean) = edit { it[Keys.SHOW_CREDIT_FOOTER] = enabled }
 
     suspend fun updateShowGpsAccuracy(show: Boolean) = edit { it[Keys.SHOW_GPS_ACCURACY] = show }
     suspend fun updateCoordinateFormat(format: CoordinateFormat) = edit { it[Keys.COORDINATE_FORMAT] = format.name }

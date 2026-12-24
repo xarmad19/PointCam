@@ -28,11 +28,11 @@ object Routes {
 }
 
 @Composable
-fun PointCamNavHost(openSettingsOnStart: Boolean = false) {
+fun PointCamNavHost(openUpdatesTrigger: Int = 0) {
     val navController = rememberNavController()
 
-    LaunchedEffect(openSettingsOnStart) {
-        if (openSettingsOnStart) {
+    LaunchedEffect(openUpdatesTrigger) {
+        if (openUpdatesTrigger > 0) {
             navController.navigate(Routes.SETTINGS) {
                 launchSingleTop = true
             }
@@ -71,6 +71,7 @@ fun PointCamNavHost(openSettingsOnStart: Boolean = false) {
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(
+                autoCheckUpdatesOnOpen = openUpdatesTrigger > 0,
                 onBack = { navController.popBackStack() },
                 onOpenOverlayCustomization = { navController.navigate(Routes.OVERLAY_CUSTOMIZATION) },
                 onOpenNotes = { navController.navigate(Routes.NOTES) }

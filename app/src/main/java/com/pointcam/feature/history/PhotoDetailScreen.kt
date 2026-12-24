@@ -268,7 +268,8 @@ fun PhotoDetailScreen(
                                     note = item.note,
                                     coordinateFormat = settings.coordinateFormat,
                                     temperatureUnit = settings.temperatureUnit,
-                                    use24HourTime = settings.use24HourTime
+                                    use24HourTime = settings.use24HourTime,
+                                    showCreditFooter = settings.showCreditFooter
                                 )
                                 val res = container.photoStorageManager.regenerateStampedFromOriginal(
                                     originalUri = Uri.parse(item.originalImageUri),

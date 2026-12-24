@@ -38,7 +38,8 @@ data class OverlayMetadata(
     val note: String? = null,
     val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
-    val use24HourTime: Boolean = true
+    val use24HourTime: Boolean = true,
+    val showCreditFooter: Boolean = true
 )
 
 data class OverlayLine(
@@ -308,8 +309,22 @@ class OverlayRenderer(private val context: Context) {
         } else null
 
         val contentHeight = max(totalTextHeight, mapSize)
-        val cardWidth = min(maxCardWidth, actualTextWidth + internalPadding * 2f + mapSize + mapGap)
-        val cardHeight = contentHeight + internalPadding * 2f
+        val footerHeight = if (meta.showCreditFooter) fontSizePx + (20f * effectiveScale) else 0f
+        val minFooterWidth = if (meta.showCreditFooter) {
+            val fReg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = Typeface.create(typeface, Typeface.NORMAL)
+                textSize = fontSizePx
+            }
+            val fBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = Typeface.create(typeface, Typeface.BOLD)
+                textSize = fontSizePx
+            }
+            fReg.measureText("Captured with ") + fBold.measureText("PointCam") +
+                fReg.measureText("Developed by Sarmad") + (20f * effectiveScale) + (internalPadding * 2f)
+        } else 0f
+        val naturalCardWidth = actualTextWidth + internalPadding * 2f + mapSize + mapGap
+        val cardWidth = min(maxCardWidth, max(naturalCardWidth, minFooterWidth))
+        val cardHeight = contentHeight + internalPadding * 2f + footerHeight
 
         val cardLeft = when (config.position) {
             OverlayPosition.BOTTOM_LEFT, OverlayPosition.TOP_LEFT -> outerMargin
@@ -384,6 +399,67 @@ class OverlayRenderer(private val context: Context) {
             canvas.drawBitmap(logoBitmap, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
             logoBitmap.recycle()
         }
+
+        if (meta.showCreditFooter) {
+            drawCreditFooterRow(canvas, cardRect, internalPadding, effectiveScale, textPaint)
+        }
+    }
+
+    private fun drawCreditFooterRow(
+        canvas: Canvas,
+        cardRect: RectF,
+        pad: Float,
+        scale: Float,
+        baseTextPaint: TextPaint
+    ) {
+        val fontPx = if (baseTextPaint.textSize > 0f) baseTextPaint.textSize else (18f * scale)
+        val footerTotalH = fontPx + (20f * scale)
+        val lineY = cardRect.bottom - pad - footerTotalH + (8f * scale)
+
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x30FFFFFF
+            strokeWidth = max(1f, 0.9f * scale)
+        }
+        canvas.drawLine(cardRect.left + pad, lineY, cardRect.right - pad, lineY, linePaint)
+
+        val baseTf = baseTextPaint.typeface ?: Typeface.SANS_SERIF
+        val regularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE6FFFFFF.toInt()
+            typeface = Typeface.create(baseTf, Typeface.NORMAL)
+            textSize = fontPx
+        }
+        val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            typeface = Typeface.create(baseTf, Typeface.BOLD)
+            textSize = fontPx
+        }
+
+        val leftPrefix = "Captured with "
+        val leftBold = "PointCam"
+        val rightText = "Developed by Sarmad"
+
+        val availW = cardRect.width() - (pad * 2f)
+        val leftW = regularPaint.measureText(leftPrefix) + boldPaint.measureText(leftBold)
+        val rightW = regularPaint.measureText(rightText)
+        val gap = 16f * scale
+        val neededW = leftW + rightW + gap
+        if (availW > 0f && neededW > availW) {
+            val adjusted = max(10f, fontPx * (availW / neededW))
+            regularPaint.textSize = adjusted
+            boldPaint.textSize = adjusted
+        }
+
+        val textY = cardRect.bottom - pad - (2f * scale)
+        val startX = cardRect.left + pad
+        regularPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText(leftPrefix, startX, textY, regularPaint)
+
+        val boldX = startX + regularPaint.measureText(leftPrefix)
+        boldPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText(leftBold, boldX, textY, boldPaint)
+
+        regularPaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(rightText, cardRect.right - pad, textY, regularPaint)
     }
 
     private fun loadLogoBitmap(uriStr: String, targetPx: Int): Bitmap? {

@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -127,10 +128,26 @@ fun HistoryMapView(
     val initialLon = remember(geotagged) {
         geotagged.mapNotNull { it.longitude }.average()
     }
+    val initialZoom = remember(geotagged) {
+        val lats = geotagged.mapNotNull { it.latitude }
+        val lons = geotagged.mapNotNull { it.longitude }
+        val span = maxOf(
+            (lats.maxOrNull() ?: 0.0) - (lats.minOrNull() ?: 0.0),
+            (lons.maxOrNull() ?: 0.0) - (lons.minOrNull() ?: 0.0)
+        )
+        when {
+            span < 0.005 -> 15
+            span < 0.02 -> 13
+            span < 0.1 -> 11
+            span < 0.5 -> 9
+            span < 2.0 -> 7
+            else -> 5
+        }
+    }
 
     var centerLat by remember { mutableDoubleStateOf(initialLat) }
     var centerLon by remember { mutableDoubleStateOf(initialLon) }
-    var zoom by remember { mutableIntStateOf(13) }
+    var zoom by remember { mutableIntStateOf(initialZoom) }
     var selectedPhoto by remember { mutableStateOf<PhotoEntity?>(geotagged.firstOrNull()) }
 
     val tileCache = remember { mutableStateMapOf<TileKey, ImageBitmap?>() }
@@ -219,46 +236,62 @@ fun HistoryMapView(
             }
 
             // Photo / Video Pins
-            val pinSizePx = with(density) { 44.dp.toPx() }
+            val pinSizePx = with(density) { 46.dp.toPx() }
+            val pinTotalHeightPx = with(density) { 54.dp.toPx() }
             geotagged.forEach { photo ->
                 val lat = photo.latitude ?: return@forEach
                 val lon = photo.longitude ?: return@forEach
                 val (px, py) = latLonToWorldPixel(lat, lon, zoom, tileSizePx)
                 val sx = px - topLeftWx
                 val sy = py - topLeftWy
-                if (sx >= -pinSizePx && sx <= viewWidthPx + pinSizePx && sy >= -pinSizePx && sy <= viewHeightPx + pinSizePx) {
+                if (sx >= -pinSizePx && sx <= viewWidthPx + pinSizePx && sy >= -pinTotalHeightPx && sy <= viewHeightPx + pinTotalHeightPx) {
                     val isSelected = selectedPhoto?.id == photo.id
-                    Box(
+                    val pinColor = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF0381FE)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .offset {
                                 IntOffset(
                                     (sx - pinSizePx / 2.0).roundToInt(),
-                                    (sy - pinSizePx).roundToInt()
+                                    (sy - pinTotalHeightPx).roundToInt()
                                 )
                             }
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.White)
-                            .border(
-                                width = if (isSelected) 3.dp else 2.dp,
-                                color = if (isSelected) Color.White else Color(0xFF0381FE),
-                                shape = CircleShape
-                            )
-                            .padding(3.dp)
-                            .clip(CircleShape)
                             .clickable {
                                 selectedPhoto = photo
                                 centerLat = lat
                                 centerLon = lon
-                            },
-                        contentAlignment = Alignment.Center
+                            }
                     ) {
-                        AsyncImage(
-                            model = photo.imageUri,
-                            contentDescription = photo.locality ?: photo.city ?: "Pinned media",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) pinColor else Color.White)
+                                .border(
+                                    width = if (isSelected) 3.dp else 2.5.dp,
+                                    color = if (isSelected) Color.White else pinColor,
+                                    shape = CircleShape
+                                )
+                                .padding(3.dp)
+                                .clip(CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = photo.imageUri,
+                                contentDescription = photo.locality ?: photo.city ?: "Pinned media",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Canvas(modifier = Modifier.size(width = 12.dp, height = 8.dp)) {
+                            val triangle = Path().apply {
+                                moveTo(0f, 0f)
+                                lineTo(size.width, 0f)
+                                lineTo(size.width / 2f, size.height)
+                                close()
+                            }
+                            drawPath(triangle, color = pinColor)
+                        }
                     }
                 }
             }
