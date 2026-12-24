@@ -46,7 +46,8 @@ data class OverlayLine(
     val icon: String,
     val text: String,
     val isHeader: Boolean = false,
-    val isProminent: Boolean = false
+    val isProminent: Boolean = false,
+    val isCoordinate: Boolean = false
 )
 
 object OverlayTextBuilder {
@@ -153,7 +154,8 @@ object OverlayTextBuilder {
                 lines.add(
                     OverlayLine(
                         prefix("🌐"),
-                        Formatters.formatCombinedCoordinates(lat, lon, meta.coordinateFormat)
+                        Formatters.formatCombinedCoordinates(lat, lon, meta.coordinateFormat),
+                        isCoordinate = true
                     )
                 )
             } else {
@@ -165,7 +167,7 @@ object OverlayTextBuilder {
                     coordParts.add("Lon ${Formatters.formatCoordinate(lon, false, meta.coordinateFormat)}")
                 }
                 if (coordParts.isNotEmpty()) {
-                    lines.add(OverlayLine(prefix("🌐"), coordParts.joinToString(" · ")))
+                    lines.add(OverlayLine(prefix("🌐"), coordParts.joinToString(" · "), isCoordinate = true))
                 }
             }
         }
@@ -234,7 +236,7 @@ class OverlayRenderer(private val context: Context) {
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = textColor
             textSize = fontSizePx
-            this.typeface = typeface
+            this.typeface = if (config.textBold) Typeface.create(typeface, Typeface.BOLD) else typeface
             setShadowLayer(2.5f * effectiveScale, 0f, 1.2f * effectiveScale, Color.argb(120, 0, 0, 0))
         }
 
@@ -246,6 +248,16 @@ class OverlayRenderer(private val context: Context) {
         val prominentPaint = TextPaint(textPaint).apply {
             textSize = fontSizePx * 1.15f
             this.typeface = Typeface.create(typeface, Typeface.BOLD)
+        }
+
+        val coordScale = config.coordinatesScale.coerceIn(0.8f, 1.8f)
+        val coordBasePaint = TextPaint(textPaint).apply {
+            textSize = fontSizePx * coordScale
+            this.typeface = if (config.coordinatesBold) {
+                Typeface.create(typeface, Typeface.BOLD)
+            } else {
+                Typeface.create(typeface, Typeface.NORMAL)
+            }
         }
 
         val layoutAlign = when (config.alignment) {
@@ -261,12 +273,29 @@ class OverlayRenderer(private val context: Context) {
 
         fun buildTextLayouts(textWidth: Int): List<StaticLayout> {
             return lines.map { line ->
+                val fullText = "${line.icon}${line.text}"
                 val p = when {
+                    line.isCoordinate -> {
+                        val cp = TextPaint(coordBasePaint)
+                        val targetW = textWidth * 0.96f
+                        val measured = cp.measureText(fullText)
+                        if (measured > 0f) {
+                            if (measured > targetW) {
+                                // Keep coordinates on a single crisp line up to the edge
+                                cp.textSize = (cp.textSize * (targetW / measured)).coerceAtLeast(fontSizePx * 0.78f)
+                            } else if (coordScale >= 1.2f && measured < textWidth * 0.90f) {
+                                // Occupy almost to the end of the overlay by default
+                                val boosted = (cp.textSize * (targetW / measured))
+                                    .coerceAtMost(fontSizePx * (coordScale * 1.35f).coerceAtMost(2.1f))
+                                cp.textSize = boosted
+                            }
+                        }
+                        cp
+                    }
                     line.isHeader -> headerPaint
                     line.isProminent -> prominentPaint
                     else -> textPaint
                 }
-                val fullText = "${line.icon}${line.text}"
                 StaticLayout.Builder.obtain(fullText, 0, fullText.length, p, textWidth)
                     .setAlignment(layoutAlign)
                     .setLineSpacing(0f, config.lineSpacingMultiplier)

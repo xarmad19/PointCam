@@ -84,6 +84,9 @@ data class OverlayConfig(
     val transparencyPercent: Int = 72,
     val fontSizeSp: Float = 13f,
     val fontFamily: FontFamilyType = FontFamilyType.SANS_SERIF,
+    val textBold: Boolean = false,
+    val coordinatesBold: Boolean = true,
+    val coordinatesScale: Float = 1.35f,
     val cornerRadiusDp: Float = 16f,
     val paddingDp: Float = 14f,
     val alignment: OverlayAlignment = OverlayAlignment.LEFT,
@@ -107,6 +110,9 @@ data class OverlayConfig(
         obj.put("transparencyPercent", transparencyPercent)
         obj.put("fontSizeSp", fontSizeSp.toDouble())
         obj.put("fontFamily", fontFamily.name)
+        obj.put("textBold", textBold)
+        obj.put("coordinatesBold", coordinatesBold)
+        obj.put("coordinatesScale", coordinatesScale.toDouble())
         obj.put("cornerRadiusDp", cornerRadiusDp.toDouble())
         obj.put("paddingDp", paddingDp.toDouble())
         obj.put("alignment", alignment.name)
@@ -146,6 +152,9 @@ data class OverlayConfig(
                     fontFamily = runCatching {
                         FontFamilyType.valueOf(obj.optString("fontFamily", FontFamilyType.SANS_SERIF.name))
                     }.getOrDefault(FontFamilyType.SANS_SERIF),
+                    textBold = obj.optBoolean("textBold", false),
+                    coordinatesBold = obj.optBoolean("coordinatesBold", true),
+                    coordinatesScale = obj.optDouble("coordinatesScale", 1.35).toFloat().coerceIn(0.8f, 1.8f),
                     cornerRadiusDp = obj.optDouble("cornerRadiusDp", 16.0).toFloat(),
                     paddingDp = obj.optDouble("paddingDp", 14.0).toFloat(),
                     alignment = runCatching {

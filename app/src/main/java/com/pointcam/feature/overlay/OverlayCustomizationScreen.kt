@@ -193,12 +193,48 @@ fun OverlayCustomizationScreen(onBack: () -> Unit) {
                     valueRange = 0.6f..1.5f
                 )
 
-                Text("Font Size: ${config.fontSizeSp.roundToInt()} sp", style = MaterialTheme.typography.bodyMedium)
+                Text("Overlay Text Size: ${config.fontSizeSp.roundToInt()} sp", style = MaterialTheme.typography.bodyMedium)
                 Slider(
                     value = config.fontSizeSp,
                     onValueChange = { saveConfig(config.copy(fontSizeSp = it)) },
                     valueRange = 9f..20f
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Bold Overlay Text", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = config.textBold,
+                        onCheckedChange = { saveConfig(config.copy(textBold = it)) }
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    "Coordinates Size: ${String.format("%.2fx", config.coordinatesScale)}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Slider(
+                    value = config.coordinatesScale,
+                    onValueChange = { saveConfig(config.copy(coordinatesScale = it)) },
+                    valueRange = 0.8f..1.8f
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Bold Coordinates", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = config.coordinatesBold,
+                        onCheckedChange = { saveConfig(config.copy(coordinatesBold = it)) }
+                    )
+                }
             }
 
             item {

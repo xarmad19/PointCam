@@ -1,9 +1,13 @@
 package com.pointcam.feature.history
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,10 +43,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,30 +73,35 @@ import com.pointcam.core.database.PhotoEntity
 import com.pointcam.feature.minimap.MiniMapRenderer
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.tan
 
 private data class TileKey(val z: Int, val x: Int, val y: Int)
 
-private fun latLonToWorldPixel(lat: Double, lon: Double, zoom: Int, tileSizePx: Double): Pair<Double, Double> {
-    val n = (1 shl zoom).toDouble() * tileSizePx
+private const val MIN_ZOOM = 3.0
+private const val MAX_ZOOM = 18.5
+
+private fun latLonToWorldPixel(lat: Double, lon: Double, zoom: Double, tileSizePx: Double): Pair<Double, Double> {
+    val worldSize = 2.0.pow(zoom) * tileSizePx
     val clampedLat = lat.coerceIn(-85.0511, 85.0511)
     val latRad = clampedLat * PI / 180.0
-    val x = (lon + 180.0) / 360.0 * n
-    val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
+    val x = (lon + 180.0) / 360.0 * worldSize
+    val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * worldSize
     return x to y
 }
 
-private fun worldPixelToLatLon(wx: Double, wy: Double, zoom: Int, tileSizePx: Double): Pair<Double, Double> {
-    val n = (1 shl zoom).toDouble() * tileSizePx
-    val lon = wx / n * 360.0 - 180.0
-    val latRad = kotlin.math.atan(sinh(PI * (1.0 - 2.0 * wy / n)))
+private fun worldPixelToLatLon(wx: Double, wy: Double, zoom: Double, tileSizePx: Double): Pair<Double, Double> {
+    val worldSize = 2.0.pow(zoom) * tileSizePx
+    val lon = ((wx / worldSize * 360.0 - 180.0 + 540.0) % 360.0) - 180.0
+    val clampedY = wy.coerceIn(0.0, worldSize)
+    val latRad = atan(sinh(PI * (1.0 - 2.0 * clampedY / worldSize)))
     val lat = latRad * 180.0 / PI
     return lat.coerceIn(-85.0511, 85.0511) to lon.coerceIn(-180.0, 180.0)
 }
@@ -136,19 +146,64 @@ fun HistoryMapView(
             (lons.maxOrNull() ?: 0.0) - (lons.minOrNull() ?: 0.0)
         )
         when {
-            span < 0.005 -> 15
-            span < 0.02 -> 13
-            span < 0.1 -> 11
-            span < 0.5 -> 9
-            span < 2.0 -> 7
-            else -> 5
+            span < 0.005 -> 15.0
+            span < 0.02 -> 13.0
+            span < 0.1 -> 11.0
+            span < 0.5 -> 9.0
+            span < 2.0 -> 7.0
+            else -> 5.0
         }
     }
 
     var centerLat by remember { mutableDoubleStateOf(initialLat) }
     var centerLon by remember { mutableDoubleStateOf(initialLon) }
-    var zoom by remember { mutableIntStateOf(initialZoom) }
+    var zoomFloat by remember { mutableDoubleStateOf(initialZoom) }
     var selectedPhoto by remember { mutableStateOf<PhotoEntity?>(geotagged.firstOrNull()) }
+
+    val scope = rememberCoroutineScope()
+    val zoomAnim = remember { Animatable(initialZoom.toFloat()) }
+    val latAnim = remember { Animatable(initialLat.toFloat()) }
+    val lonAnim = remember { Animatable(initialLon.toFloat()) }
+
+    fun animateZoomTo(targetZoom: Double, targetLat: Double = centerLat, targetLon: Double = centerLon) {
+        val clampedZoom = targetZoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        scope.launch {
+            zoomAnim.snapTo(zoomFloat.toFloat())
+            latAnim.snapTo(centerLat.toFloat())
+            lonAnim.snapTo(centerLon.toFloat())
+            val zJob = launch {
+                zoomAnim.animateTo(
+                    targetValue = clampedZoom.toFloat(),
+                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                ) {
+                    zoomFloat = value.toDouble()
+                }
+            }
+            val latJob = launch {
+                if (targetLat != centerLat) {
+                    latAnim.animateTo(
+                        targetValue = targetLat.toFloat(),
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    ) {
+                        centerLat = value.toDouble()
+                    }
+                }
+            }
+            val lonJob = launch {
+                if (targetLon != centerLon) {
+                    lonAnim.animateTo(
+                        targetValue = targetLon.toFloat(),
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    ) {
+                        centerLon = value.toDouble()
+                    }
+                }
+            }
+            zJob.join()
+            latJob.join()
+            lonJob.join()
+        }
+    }
 
     val tileCache = remember { mutableStateMapOf<TileKey, ImageBitmap?>() }
     val density = LocalDensity.current
@@ -162,28 +217,38 @@ fun HistoryMapView(
     ) {
         val viewWidthPx = with(density) { maxWidth.toPx().toDouble() }
         val viewHeightPx = with(density) { maxHeight.toPx().toDouble() }
+        val currentViewWidth by rememberUpdatedState(viewWidthPx)
+        val currentViewHeight by rememberUpdatedState(viewHeightPx)
 
-        val (centerWx, centerWy) = latLonToWorldPixel(centerLat, centerLon, zoom, tileSizePx)
+        val tileZoom = floor(zoomFloat).toInt().coerceIn(3, 18)
+        val tileScale = 2.0.pow(zoomFloat - tileZoom)
+        val scaledTilePx = tileSizePx * tileScale
+
+        val (centerWx, centerWy) = latLonToWorldPixel(centerLat, centerLon, zoomFloat, tileSizePx)
         val topLeftWx = centerWx - viewWidthPx / 2.0
         val topLeftWy = centerWy - viewHeightPx / 2.0
 
-        val minTileX = floor(topLeftWx / tileSizePx).toInt()
-        val maxTileX = floor((topLeftWx + viewWidthPx) / tileSizePx).toInt()
-        val minTileY = floor(topLeftWy / tileSizePx).toInt()
-        val maxTileY = floor((topLeftWy + viewHeightPx) / tileSizePx).toInt()
-        val maxValidTile = (1 shl zoom) - 1
+        val minTileX = floor(topLeftWx / scaledTilePx).toInt()
+        val maxTileX = floor((topLeftWx + viewWidthPx) / scaledTilePx).toInt()
+        val minTileY = floor(topLeftWy / scaledTilePx).toInt()
+        val maxTileY = floor((topLeftWy + viewHeightPx) / scaledTilePx).toInt()
+        val maxValidTile = (1 shl tileZoom) - 1
 
-        LaunchedEffect(zoom, minTileX, maxTileX, minTileY, maxTileY) {
+        LaunchedEffect(tileZoom, minTileX, maxTileX, minTileY, maxTileY) {
+            val n = 1 shl tileZoom
             for (tx in minTileX..maxTileX) {
                 for (ty in minTileY.coerceAtLeast(0)..maxTileY.coerceAtMost(maxValidTile)) {
-                    val n = 1 shl zoom
                     val wrappedX = ((tx % n) + n) % n
-                    val key = TileKey(zoom, wrappedX, ty)
+                    val key = TileKey(tileZoom, wrappedX, ty)
                     if (!tileCache.containsKey(key)) {
                         tileCache[key] = null
                         launch {
-                            val bmp = miniMapRenderer.getTileBitmap(zoom, wrappedX, ty)
-                            tileCache[key] = bmp?.asImageBitmap()
+                            val bmp = miniMapRenderer.getTileBitmap(tileZoom, wrappedX, ty)
+                            if (bmp != null) {
+                                tileCache[key] = bmp.asImageBitmap()
+                            } else {
+                                tileCache.remove(key)
+                            }
                         }
                     }
                 }
@@ -193,44 +258,103 @@ fun HistoryMapView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(zoom) {
-                    var accumZoom = 1f
-                    detectTransformGestures { _, pan, zoomChange, _ ->
-                        val (curWx, curWy) = latLonToWorldPixel(centerLat, centerLon, zoom, tileSizePx)
-                        val (newLat, newLon) = worldPixelToLatLon(
-                            curWx - pan.x,
-                            curWy - pan.y,
-                            zoom,
-                            tileSizePx
-                        )
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { tapOffset ->
+                            val curZoom = zoomFloat
+                            val nextZoom = (curZoom + 1.25).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                            val (cWx, cWy) = latLonToWorldPixel(centerLat, centerLon, curZoom, tileSizePx)
+                            val tapWx = cWx - currentViewWidth / 2.0 + tapOffset.x
+                            val tapWy = cWy - currentViewHeight / 2.0 + tapOffset.y
+                            val (tLat, tLon) = worldPixelToLatLon(tapWx, tapWy, curZoom, tileSizePx)
+                            animateZoomTo(nextZoom, tLat, tLon)
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { centroid, pan, zoomChange, _ ->
+                        val oldZoom = zoomFloat
+                        val newZoom = if (zoomChange != 1f && zoomChange > 0f) {
+                            (oldZoom + log2(zoomChange.toDouble())).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                        } else {
+                            oldZoom
+                        }
+
+                        val (oldCenterWx, oldCenterWy) = latLonToWorldPixel(centerLat, centerLon, oldZoom, tileSizePx)
+                        // Anchor the world point under the pinch centroid, then apply pan
+                        val worldAtCentroidX = oldCenterWx - currentViewWidth / 2.0 + centroid.x - pan.x
+                        val worldAtCentroidY = oldCenterWy - currentViewHeight / 2.0 + centroid.y - pan.y
+                        val scaleFactor = 2.0.pow(newZoom - oldZoom)
+                        val newCenterWx = worldAtCentroidX * scaleFactor - (centroid.x - currentViewWidth / 2.0)
+                        val newCenterWy = worldAtCentroidY * scaleFactor - (centroid.y - currentViewHeight / 2.0)
+
+                        val (newLat, newLon) = worldPixelToLatLon(newCenterWx, newCenterWy, newZoom, tileSizePx)
+                        zoomFloat = newZoom
                         centerLat = newLat
                         centerLon = newLon
-
-                        accumZoom *= zoomChange
-                        if (accumZoom > 1.35f && zoom < 18) {
-                            zoom += 1
-                            accumZoom = 1f
-                        } else if (accumZoom < 0.72f && zoom > 3) {
-                            zoom -= 1
-                            accumZoom = 1f
-                        }
                     }
                 }
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val n = 1 shl zoom
-                val tilePxInt = tileSizePx.roundToInt() + 1
+                val n = 1 shl tileZoom
+                val tilePxInt = scaledTilePx.roundToInt() + 1
                 for (tx in minTileX..maxTileX) {
                     for (ty in minTileY.coerceAtLeast(0)..maxTileY.coerceAtMost(maxValidTile)) {
                         val wrappedX = ((tx % n) + n) % n
-                        val img = tileCache[TileKey(zoom, wrappedX, ty)] ?: continue
-                        val drawX = (tx * tileSizePx - topLeftWx).roundToInt()
-                        val drawY = (ty * tileSizePx - topLeftWy).roundToInt()
-                        drawImage(
-                            image = img,
-                            dstOffset = IntOffset(drawX, drawY),
-                            dstSize = IntSize(tilePxInt, tilePxInt)
-                        )
+                        val drawX = (tx * scaledTilePx - topLeftWx).roundToInt()
+                        val drawY = (ty * scaledTilePx - topLeftWy).roundToInt()
+
+                        val exactImg = tileCache[TileKey(tileZoom, wrappedX, ty)]
+                        if (exactImg != null) {
+                            drawImage(
+                                image = exactImg,
+                                dstOffset = IntOffset(drawX, drawY),
+                                dstSize = IntSize(tilePxInt, tilePxInt)
+                            )
+                        } else {
+                            // Draw cached parent tile quadrant as seamless fallback while loading
+                            var drawnFallback = false
+                            for (delta in 1..3) {
+                                val pz = tileZoom - delta
+                                if (pz < 3) break
+                                val shift = 1 shl delta
+                                val px = wrappedX / shift
+                                val py = ty / shift
+                                val parentImg = tileCache[TileKey(pz, px, py)]
+                                if (parentImg != null) {
+                                    val subW = parentImg.width / shift
+                                    val subH = parentImg.height / shift
+                                    val srcX = (wrappedX % shift) * subW
+                                    val srcY = (ty % shift) * subH
+                                    drawImage(
+                                        image = parentImg,
+                                        srcOffset = IntOffset(srcX, srcY),
+                                        srcSize = IntSize(subW.coerceAtLeast(1), subH.coerceAtLeast(1)),
+                                        dstOffset = IntOffset(drawX, drawY),
+                                        dstSize = IntSize(tilePxInt, tilePxInt)
+                                    )
+                                    drawnFallback = true
+                                    break
+                                }
+                            }
+                            if (!drawnFallback && tileZoom < 18) {
+                                // Check cached child tiles (when zooming out)
+                                val cz = tileZoom + 1
+                                val halfDst = (tilePxInt + 1) / 2
+                                for (dx in 0..1) {
+                                    for (dy in 0..1) {
+                                        val childImg = tileCache[TileKey(cz, wrappedX * 2 + dx, ty * 2 + dy)]
+                                        if (childImg != null) {
+                                            drawImage(
+                                                image = childImg,
+                                                dstOffset = IntOffset(drawX + dx * halfDst, drawY + dy * halfDst),
+                                                dstSize = IntSize(halfDst, halfDst)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -241,7 +365,7 @@ fun HistoryMapView(
             geotagged.forEach { photo ->
                 val lat = photo.latitude ?: return@forEach
                 val lon = photo.longitude ?: return@forEach
-                val (px, py) = latLonToWorldPixel(lat, lon, zoom, tileSizePx)
+                val (px, py) = latLonToWorldPixel(lat, lon, zoomFloat, tileSizePx)
                 val sx = px - topLeftWx
                 val sy = py - topLeftWy
                 if (sx >= -pinSizePx && sx <= viewWidthPx + pinSizePx && sy >= -pinTotalHeightPx && sy <= viewHeightPx + pinTotalHeightPx) {
@@ -258,8 +382,7 @@ fun HistoryMapView(
                             }
                             .clickable {
                                 selectedPhoto = photo
-                                centerLat = lat
-                                centerLon = lon
+                                animateZoomTo(zoomFloat.coerceAtLeast(14.0), lat, lon)
                             }
                     ) {
                         Box(
@@ -307,7 +430,7 @@ fun HistoryMapView(
                 .padding(12.dp)
         ) {
             Text(
-                text = "${geotagged.size} pinned on map • Zoom $zoom",
+                text = "${geotagged.size} pinned on map • Zoom ${zoomFloat.roundToInt()}",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -322,13 +445,13 @@ fun HistoryMapView(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilledTonalIconButton(
-                onClick = { if (zoom < 18) zoom += 1 },
+                onClick = { animateZoomTo(zoomFloat + 1.0) },
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Zoom In")
             }
             FilledTonalIconButton(
-                onClick = { if (zoom > 3) zoom -= 1 },
+                onClick = { animateZoomTo(zoomFloat - 1.0) },
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(Icons.Rounded.Remove, contentDescription = "Zoom Out")
@@ -337,20 +460,21 @@ fun HistoryMapView(
                 onClick = {
                     val lats = geotagged.mapNotNull { it.latitude }
                     val lons = geotagged.mapNotNull { it.longitude }
-                    centerLat = lats.average()
-                    centerLon = lons.average()
+                    val avgLat = lats.average()
+                    val avgLon = lons.average()
                     val span = maxOf(
-                        (lats.maxOrNull() ?: centerLat) - (lats.minOrNull() ?: centerLat),
-                        (lons.maxOrNull() ?: centerLon) - (lons.minOrNull() ?: centerLon)
+                        (lats.maxOrNull() ?: avgLat) - (lats.minOrNull() ?: avgLat),
+                        (lons.maxOrNull() ?: avgLon) - (lons.minOrNull() ?: avgLon)
                     )
-                    zoom = when {
-                        span < 0.005 -> 15
-                        span < 0.02 -> 13
-                        span < 0.1 -> 11
-                        span < 0.5 -> 9
-                        span < 2.0 -> 7
-                        else -> 5
+                    val fitZoom = when {
+                        span < 0.005 -> 15.0
+                        span < 0.02 -> 13.0
+                        span < 0.1 -> 11.0
+                        span < 0.5 -> 9.0
+                        span < 2.0 -> 7.0
+                        else -> 5.0
                     }
+                    animateZoomTo(fitZoom, avgLat, avgLon)
                 },
                 modifier = Modifier.size(40.dp)
             ) {

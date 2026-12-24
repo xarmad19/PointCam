@@ -900,20 +900,31 @@ private fun LiveOverlayPreviewBox(
                         )
                     }
                     Column(
+                        modifier = Modifier.weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy((2f * s).dp)
                     ) {
                         lines.forEach { line ->
                             val lineFontSp = when {
+                                line.isCoordinate -> config.fontSizeSp * 0.88f * s * config.coordinatesScale.coerceIn(0.8f, 1.8f)
                                 line.isProminent -> config.fontSizeSp * 0.88f * s * 1.15f
                                 else -> config.fontSizeSp * 0.88f * s
+                            }
+                            val weight = when {
+                                line.isCoordinate -> if (config.coordinatesBold) FontWeight.Bold else FontWeight.Normal
+                                line.isHeader || line.isProminent -> FontWeight.Bold
+                                config.textBold -> FontWeight.Bold
+                                else -> FontWeight.Normal
                             }
                             Text(
                                 text = "${line.icon}${line.text}",
                                 color = textColor,
                                 fontSize = lineFontSp.sp,
                                 fontFamily = fontFamily,
-                                fontWeight = if (line.isHeader || line.isProminent) FontWeight.Bold else FontWeight.Normal,
-                                lineHeight = (lineFontSp * config.lineSpacingMultiplier).sp
+                                fontWeight = weight,
+                                maxLines = if (line.isCoordinate) 1 else Int.MAX_VALUE,
+                                overflow = if (line.isCoordinate) TextOverflow.Ellipsis else TextOverflow.Clip,
+                                lineHeight = (lineFontSp * config.lineSpacingMultiplier).sp,
+                                modifier = if (line.isCoordinate) Modifier.fillMaxWidth() else Modifier
                             )
                         }
                     }
